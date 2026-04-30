@@ -1,0 +1,33 @@
+# AgentCore Code Interpreter - Code Scanning & Export Configuration
+
+aws:
+  region: "us-east-1"
+  # account_id: "111122223333"  # Optional, auto-detected
+
+code_interpreter:
+  # Use "system" for the System Code Interpreter, or provide your custom ID
+  identifier: "system"
+  session_timeout_minutes: 15
+  network_mode: "sandbox"  # "sandbox" or "public"
+
+export:
+  s3:
+    enabled: false
+    bucket: "my-code-artifacts-bucket"
+    prefix: "agentcore-code-interpreter"
+  cloudwatch:
+    enabled: false
+    log_group: "/agentcore/code-interpreter/generated-code"
+    retention_days: 30
+
+scanning:
+  enabled: true
+  # Bandit severity levels to flag: LOW, MEDIUM, HIGH
+  min_severity: "LOW"
+  # Bandit confidence levels to flag: LOW, MEDIUM, HIGH
+  min_confidence: "MEDIUM"
+  # Block execution if HIGH severity issues found
+  block_on_high: false
+
+logging:
+  level: "INFO"
