@@ -28,6 +28,10 @@ scanning:
   min_confidence: "MEDIUM"
   # Block execution if HIGH severity issues found
   block_on_high: false
+  # Bedrock Guardrails (optional — leave empty to skip)
+  # Create a guardrail in the Bedrock console with Standard Tier + CRIS enabled
+  guardrail_id: ""          # e.g. "abc123def456"
+  guardrail_version: "DRAFT"  # or a published version number like "1"
 
 logging:
   level: "INFO"

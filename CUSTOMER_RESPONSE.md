@@ -245,11 +245,80 @@ natural and recommended point is **before execution** — right before you call
 
 ---
 
+## 5. Bedrock Guardrails Integration (ApplyGuardrail API)
+
+In addition to Bandit and custom regex patterns, the project now integrates the **Amazon
+Bedrock Guardrails ApplyGuardrail API** as a native AWS scanning layer. This gives you both
+open-source static analysis and managed AWS content filtering in a single pipeline.
+
+### What Bedrock Guardrails Detects in Code
+
+Bedrock Guardrails expanded to support the **code domain** (Standard Tier), covering 12
+programming languages including Python, JavaScript, TypeScript, Java, C#, C++, PHP, Shell,
+HTML, SQL, C, and Go. It detects:
+
+- **Harmful content in code**: misconduct (keyloggers, malware), violence (disabling safety
+  systems), sexual content, insults, and hate speech — even when embedded in code comments,
+  variable names, function names, or string literals.
+- **Prompt attacks**: jailbreak attempts, prompt injection disguised as code, and prompt
+  leakage attempts that try to extract system prompts.
+- **PII in code**: credentials, email addresses, names, phone numbers, AWS access keys, and
+  other personally identifiable information found in code comments, variables, or strings.
+- **Denied topics**: organization-specific restrictions you define (e.g., "no database
+  clustering code," "no CLI tool creation," "no git clone operations").
+- **Custom word filters**: block specific terms or profanity in generated code.
+
+### How It Works in the Pipeline
+
+The scanning pipeline now runs three layers in order:
+
+1. **Bedrock Guardrails** (ApplyGuardrail API) — fast, native AWS check. If the guardrail
+   intervenes (returns `GUARDRAIL_INTERVENED`), the code is blocked immediately.
+2. **Bandit** — Python static security analysis for vulnerabilities like `eval()`, insecure
+   hashing, and subprocess injection.
+3. **Custom patterns** — regex-based checks for organization-specific rules.
+
+All three layers run regardless of whether earlier layers block, so the full scan report is
+always available for audit purposes.
+
+### Setup Requirements
+
+To enable the Guardrails layer:
+
+1. **Create a Guardrail** in the Amazon Bedrock console:
+   - Enable **cross-Region inference (CRIS)** — required for code domain support.
+   - Select **Standard Tier** under Content Filters.
+   - Enable the content filter categories you want (misconduct, violence, etc.).
+   - Optionally configure: denied topics, PII filters, word filters, prompt attack detection.
+   - Publish the guardrail and note the **Guardrail ID** and **version number**.
+
+2. **Add IAM permissions** for the caller:
+   - `bedrock:ApplyGuardrail` on the guardrail resource ARN.
+
+3. **Configure the scanner** with the guardrail ID:
+   - In `config.yaml`, set `scanning.guardrail_id` and `scanning.guardrail_version`.
+   - Or pass `--guardrail-id` on the command line.
+
+### What This Means for the Customer
+
+- **No custom scanning logic needed for content safety** — Bedrock Guardrails handles harmful
+  content detection, PII masking, and topic restrictions as a managed service.
+- **Complements static analysis** — Guardrails catches semantic threats (malicious intent in
+  code) that regex patterns and Bandit cannot detect. Bandit catches structural vulnerabilities
+  (insecure function usage) that Guardrails does not focus on.
+- **Single pipeline, unified report** — all findings from all three layers are merged into one
+  scan report with consistent severity levels, making it easy to export to S3/CloudWatch.
+- **Configurable enforcement** — you can run Guardrails in detect-only mode or block mode
+  depending on your risk tolerance.
+
+---
+
 ## Summary of Checks and Actions
 
 | Requirement | How to Achieve | Custom Code Needed? |
 |-------------|---------------|---------------------|
 | Scan generated code for security issues | Intercept code before `InvokeCodeInterpreter`, run Bandit/Semgrep | Yes — wrapper around the API call |
+| Scan code with native AWS guardrails | Use the `ApplyGuardrail` API (Bedrock Guardrails, Standard Tier) to detect harmful content, PII, prompt attacks, and denied topics in code | **Minimal** — create guardrail in console, pass guardrail ID to scanner |
 | Track code generation events in real-time | Iterate the EventStream from `InvokeCodeInterpreter` response | Yes — event processing loop |
 | Export code to S3 | Use `s3.put_object()` from your application, or CloudWatch Logs → Firehose → S3 | Yes (direct) or partial (via Firehose) |
 | Export code to CloudWatch Logs | Use `logs.put_log_events()` from your application | Yes |

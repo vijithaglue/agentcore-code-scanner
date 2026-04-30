@@ -39,6 +39,9 @@ class AgentRunner:
             min_severity=config.get("scanning", {}).get("min_severity", "LOW"),
             min_confidence=config.get("scanning", {}).get("min_confidence", "MEDIUM"),
             block_on_high=config.get("scanning", {}).get("block_on_high", False),
+            guardrail_id=config.get("scanning", {}).get("guardrail_id"),
+            guardrail_version=config.get("scanning", {}).get("guardrail_version", "DRAFT"),
+            region=self.region,
         )
 
         # Exporters (initialized lazily)

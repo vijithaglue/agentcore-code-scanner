@@ -118,37 +118,96 @@ CUSTOM_PATTERNS = [
 
 
 class CodeScanner:
-    """Scans LLM-generated code for security issues."""
+    """Scans LLM-generated code for security issues.
+
+    Supports three scanning layers:
+      1. Bandit — Python static security analysis
+      2. Custom patterns — regex-based checks (language-agnostic)
+      3. Bedrock Guardrails — native AWS content/PII/topic filtering
+         (optional, requires guardrail_id in config)
+    """
 
     def __init__(
         self,
         min_severity: str = "LOW",
         min_confidence: str = "MEDIUM",
         block_on_high: bool = False,
+        guardrail_id: Optional[str] = None,
+        guardrail_version: str = "DRAFT",
+        region: str = "us-east-1",
     ):
         self.min_severity = min_severity
         self.min_confidence = min_confidence
         self.block_on_high = block_on_high
         self._severity_order = {"LOW": 0, "MEDIUM": 1, "HIGH": 2}
 
+        # Bedrock Guardrails (optional layer)
+        self._guardrails_scanner = None
+        if guardrail_id:
+            from .guardrails_scanner import GuardrailsScanner
+            self._guardrails_scanner = GuardrailsScanner(
+                guardrail_id=guardrail_id,
+                guardrail_version=guardrail_version,
+                region=region,
+            )
+            logger.info(
+                f"Bedrock Guardrails enabled: {guardrail_id} "
+                f"(version: {guardrail_version})"
+            )
+
     def scan(self, code: str, language: str = "python") -> ScanReport:
         """Run all scanners on the provided code.
 
+        Execution order:
+          1. Bedrock Guardrails (if configured) — fast, native AWS check
+          2. Bandit (Python only) — static security analysis
+          3. Custom patterns — regex-based checks
+
+        If Bedrock Guardrails blocks the code, the report is marked as
+        failed immediately. Bandit and custom patterns still run to
+        provide a complete picture for audit purposes.
+
         Args:
             code: The LLM-generated code to scan.
-            language: Programming language (currently only Python supported).
+            language: Programming language.
 
         Returns:
             ScanReport with all findings.
         """
         report = ScanReport(code=code)
 
+        # Layer 1: Bedrock Guardrails (native AWS)
+        if self._guardrails_scanner:
+            guardrail_report = self._guardrails_scanner.scan(code)
+            report.guardrail_report = guardrail_report.to_dict()
+
+            if guardrail_report.blocked:
+                report.passed = False
+                logger.warning(
+                    f"Bedrock Guardrails BLOCKED code: "
+                    f"{guardrail_report.action_reason}"
+                )
+
+            # Convert guardrail findings to ScanFindings for unified reporting
+            for gf in guardrail_report.findings:
+                severity = "HIGH" if gf.action == "BLOCKED" else "MEDIUM"
+                report.findings.append(
+                    ScanFinding(
+                        rule_id=f"GUARDRAIL-{gf.category}",
+                        severity=severity,
+                        confidence=gf.confidence,
+                        description=gf.detail,
+                        line_content=gf.match,
+                        source="bedrock_guardrails",
+                    )
+                )
+
+        # Layer 2: Bandit (Python static analysis)
         if language == "python":
-            # Run Bandit static analysis
             bandit_findings = self._run_bandit(code)
             report.findings.extend(bandit_findings)
 
-        # Run custom pattern checks (language-agnostic)
+        # Layer 3: Custom pattern checks (language-agnostic)
         custom_findings = self._run_custom_patterns(code)
         report.findings.extend(custom_findings)
 
@@ -161,7 +220,7 @@ class CodeScanner:
             else:
                 report.low_severity_count += 1
 
-        # Determine pass/fail
+        # Determine pass/fail (if not already blocked by Guardrails)
         if self.block_on_high and report.high_severity_count > 0:
             report.passed = False
 

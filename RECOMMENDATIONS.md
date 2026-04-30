@@ -30,13 +30,14 @@ analysis:
 
 | Tool | Purpose | Language Support |
 |------|---------|-----------------|
+| **Amazon Bedrock Guardrails (ApplyGuardrail API)** | Native AWS content filtering — detects harmful intent, PII, prompt attacks, and denied topics in code | Python, JS, TS, Java, C#, C++, PHP, Shell, HTML, SQL, C, Go |
 | **Bandit** | Python security linter (injection, hardcoded secrets, unsafe functions) | Python |
 | **Semgrep** | Pattern-based SAST with custom rules | Python, JS, TS |
 | **Amazon CodeGuru Reviewer** | ML-powered code review | Python, Java |
-| **Amazon Bedrock Guardrails** | Content filtering for code domain (prompts, comments, variables) | Multi-language |
 
-**Recommendation**: Use Bandit for Python scanning as a lightweight first pass, and Semgrep for
-custom organizational rules. For enterprise deployments, integrate Amazon CodeGuru Reviewer.
+**Recommendation**: Use Bedrock Guardrails as the first scanning layer for broad content safety
+(harmful intent, PII, prompt attacks). Use Bandit for Python-specific structural vulnerabilities.
+Use Semgrep for custom organizational rules. For enterprise deployments, add CodeGuru Reviewer.
 
 ### Layer 2: Runtime Monitoring (During Execution)
 
@@ -197,10 +198,10 @@ For custom observability, instrument your agent code with ADOT to capture:
 
 ## 7. Summary of Recommendations
 
-1. **Always scan before execution**: Intercept code before `InvokeCodeInterpreter` and run Bandit/Semgrep
-2. **Stream and log in real-time**: Use the EventStream to capture execution events as they happen
-3. **Archive everything**: Export code + results + scan reports to S3 for compliance
-4. **Use CloudWatch for alerting**: Set up metric filters on scan findings for real-time alerts
-5. **Leverage sandbox isolation**: The Code Interpreter's sandbox is your last line of defense
-6. **Consider Bedrock Guardrails**: For content-level filtering of code elements
+1. **Always scan before execution**: Intercept code before `InvokeCodeInterpreter` and run Bedrock Guardrails + Bandit/Semgrep
+2. **Use Bedrock Guardrails as the first layer**: The ApplyGuardrail API detects harmful intent, PII, prompt attacks, and denied topics natively — no custom rules needed
+3. **Stream and log in real-time**: Use the EventStream to capture execution events as they happen
+4. **Archive everything**: Export code + results + scan reports to S3 for compliance
+5. **Use CloudWatch for alerting**: Set up metric filters on scan findings for real-time alerts
+6. **Leverage sandbox isolation**: The Code Interpreter's sandbox is your last line of defense
 7. **Implement ADOT tracing**: For end-to-end observability across the agent lifecycle
